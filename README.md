@@ -80,6 +80,12 @@ khi cần mở rộng.
 
 ## Liên hệ với platform repo
 
-- CI của `qlnt-platform` build và push image lên GHCR.
-- Chart trong repo này chỉ cần đổi `image.tag` sang tag mới.
+- Branch `deploy/development` nhận tag image từ branch `staging` của
+  `qlnt-platform`.
+- Branch `deploy/production` nhận tag image từ branch `main`.
+- CI cập nhật `image.tag` cho cả chart `core` và `web` qua PR tự động.
+- Các tag được pin theo commit: `sha-<commit>`, không dùng `latest` để deploy.
+- Workflow ghi cross-repository cần secret `DEPLOY_REPO_TOKEN` được lưu trong
+  repo `qlnt-platform`, với quyền `Contents` và `Pull requests` read/write
+  chỉ trên repo này.
 - Không commit credential vào `values.yaml`.
