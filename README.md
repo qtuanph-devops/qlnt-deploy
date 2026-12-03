@@ -26,12 +26,11 @@ Không có ArgoCD, không có manifest hạ tầng, không có secret thật.
 ```bash
 helm upgrade --install core ./helm-charts/core \
   -n qlnt-stage \
-  --set image.tag=sha-<commit>
-
-helm upgrade --install web ./helm-charts/web \
-  -n qlnt-stage \
-  --set image.tag=sha-<commit>
+  --set image.tag=<environment-tag>
 ```
+
+Use `staging-<12-char-sha>` for development or
+`production-<12-char-sha>` for production.
 
 Image mặc định:
 
@@ -82,10 +81,16 @@ khi cần mở rộng.
 
 - Branch `deploy/development` nhận tag image từ branch `staging` của
   `qlnt-platform`.
-- Branch `deploy/production` nhận tag image từ branch `main`.
-- CI cập nhật `image.tag` cho cả chart `core` và `web` qua PR tự động.
-- Các tag được pin theo commit: `sha-<commit>`, không dùng `latest` để deploy.
-- Workflow ghi cross-repository cần secret `DEPLOY_REPO_TOKEN` được lưu trong
-  repo `qlnt-platform`, với quyền `Contents` và `Pull requests` read/write
-  chỉ trên repo này.
+- Branch `deploy/production` nhận image đã promote từ branch `staging` sang
+  `main` của `qlnt-platform`.
+- CI cập nhật `image.tag` cho service thay đổi qua PR tự động.
+- Staging publish tag bất biến `staging-<12-char-sha>`. Production dùng tag
+  `production-<12-char-sha>` trên đúng digest đã kiểm thử ở staging, không build
+  lại image.
+- Không dùng `latest` để deploy. Các tag `sha-<12-char-sha>` chỉ dành cho build
+  CI-local của pull request và `dev`.
+- Workflow dùng GitHub App cài trên `qlnt-deploy`, có quyền repository
+  `Contents` và `Pull requests` read/write. Trong `qlnt-platform`, cấu hình
+  `DEPLOY_APP_CLIENT_ID` dưới dạng repository variable và
+  `DEPLOY_APP_PRIVATE_KEY` dưới dạng repository secret.
 - Không commit credential vào `values.yaml`.
