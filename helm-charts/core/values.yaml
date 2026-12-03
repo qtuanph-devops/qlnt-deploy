@@ -33,7 +33,9 @@ envFromSecret: qlnt-runtime-secrets
 
 # Non-secret configuration.
 env:
-  SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/bluemoon_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+  # PostgreSQL runs outside the cluster. Override with the real host per
+  # environment; credentials stay in qlnt-runtime-secrets.
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres.example.internal:5432/bluemoon_db?sslmode=require"
   APP_CORS_ALLOWED_ORIGINS: "https://app.example.com"
 
 ingress:

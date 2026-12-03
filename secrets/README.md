@@ -1,84 +1,138 @@
-# qlnt-runtime-secrets — runtime Secret reference
+# Cấu hình runtime trên Kubernetes
 
-Các service của QuanLyPhongTro đọc credential và connection string từ một
-Kubernetes Secret tên `qlnt-runtime-secrets` thông qua `envFrom.secretRef`.
+Tài liệu này liệt kê mọi biến môi trường cần khai báo khi deploy
+QuanLyPhongTro lên Kubernetes/Rancher, và khai báo chúng ở đâu.
 
-Không commit credential thật vào repo này, không bake secret vào Helm chart.
-Secret được tạo trong Rancher/Kubernetes, mỗi namespace một Secret:
+Ba nhóm, không trộn lẫn:
 
-```text
-qlnt-stage
-qlnt-prod
-```
+| Nhóm | Nơi khai báo | Commit vào repo? |
+|---|---|---|
+| Bí mật (password, token, signing key) | Kubernetes Secret `qlnt-runtime-secrets` | Không |
+| Cấu hình không bí mật | Helm `values.yaml` (`env:`) hoặc ConfigMap | Có |
+| Build-time public của frontend | Biến build CI (`REACT_APP_*`) | Không cần, mặc định rỗng |
 
-## Secret keys
+Nguyên tắc: biến nào lộ ra cũng không sao thì để ConfigMap/values; biến nào lộ
+là mất an toàn thì để Secret. `REACT_APP_*` **không bao giờ** là secret vì CRA
+nhúng thẳng giá trị vào file JS mà trình duyệt tải về.
+
+## 1. Secret `qlnt-runtime-secrets`
+
+Chart `core` nạp toàn bộ key của Secret này vào container qua
+`envFrom.secretRef`. Tạo một Secret cho mỗi namespace (`qlnt-stage`,
+`qlnt-prod`). Không commit giá trị thật.
+
+### Bắt buộc
 
 | Key | Dùng bởi | Mô tả |
 |---|---|---|
-| `SPRING_DATASOURCE_USERNAME` | core, billing | MySQL username |
-| `SPRING_DATASOURCE_PASSWORD` | core, billing | MySQL password |
-| `SPRING_MAIL_USERNAME` | core, notification | Email gửi OTP/thông báo |
-| `SPRING_MAIL_PASSWORD` | core, notification | Gmail app password hoặc SMTP password |
-| `APP_JWT_SECRET` | core, identity | JWT signing secret, tối thiểu 32 bytes |
-| `APP_ADMIN_PASSWORD` | core | Mật khẩu admin khởi tạo lần đầu |
-| `SPRING_DATA_REDIS_PASSWORD` | core, identity | Redis password, nếu Redis bật auth |
-| `SEPAY_WEBHOOK_SECRET` | billing | HMAC secret xác thực webhook SePay |
-| `SEPAY_API_TOKEN` | billing | API token gọi SePay, nếu dùng |
+| `APP_JWT_SECRET` | core | Khóa ký JWT, Base64; sau decode tối thiểu 32 bytes (HS256). Không có fallback: thiếu là pod không start. |
+| `APP_ADMIN_PASSWORD` | core | Mật khẩu admin tạo lần đầu. Không có fallback: thiếu là pod không start. Đổi sau đó không đổi password đã tạo. |
+| `SPRING_DATASOURCE_USERNAME` | core | User PostgreSQL (role riêng, không dùng `postgres`). |
+| `SPRING_DATASOURCE_PASSWORD` | core | Password của role đó. |
 
-## Config không phải secret
+### Cần khi dùng email OTP
 
-Các giá trị này nên nằm trong Helm `values.yaml`, ConfigMap hoặc biến môi trường
-của Rancher, không đặt trong Secret:
-
-| Key | Ví dụ | Ghi chú |
+| Key | Dùng bởi | Mô tả |
 |---|---|---|
-| `SPRING_DATASOURCE_URL` | `jdbc:mysql://mysql:3306/bluemoon_db?...` | Không chứa password |
+| `SPRING_MAIL_USERNAME` | core | Tài khoản SMTP. |
+| `SPRING_MAIL_PASSWORD` | core | App password / SMTP password. |
+
+Thiếu hai key này app vẫn start nhưng gửi OTP/thông báo sẽ lỗi.
+
+### Chưa dùng — chỉ thêm khi bật tính năng
+
+| Key | Trạng thái |
+|---|---|
+| `SPRING_DATA_REDIS_PASSWORD` | Cấu hình Redis trong `application.properties` đang comment; dependency có nhưng chưa bật. |
+| `SEPAY_WEBHOOK_SECRET` | Code SePay đang comment; chưa có config class. |
+| `SEPAY_API_TOKEN` | Như trên. |
+
+Đừng thêm các key này "cho đủ": hiện chưa có code đọc chúng, thêm vào chỉ tăng
+bề mặt rò rỉ.
+
+### Tạo Secret
+
+Tạo một lần với đủ key bắt buộc:
+
+```bash
+kubectl -n qlnt-stage create secret generic qlnt-runtime-secrets \
+  --from-literal=APP_JWT_SECRET="$(openssl rand -base64 48)" \
+  --from-literal=APP_ADMIN_PASSWORD='<mat-khau-manh>' \
+  --from-literal=SPRING_DATASOURCE_USERNAME='<postgres-user>' \
+  --from-literal=SPRING_DATASOURCE_PASSWORD='<postgres-password>' \
+  --from-literal=SPRING_MAIL_USERNAME='<email>' \
+  --from-literal=SPRING_MAIL_PASSWORD='<app-password>'
+```
+
+Thêm/sửa một key mà không tạo lại toàn bộ Secret:
+
+```bash
+kubectl -n qlnt-stage create secret generic qlnt-runtime-secrets \
+  --from-literal=SEPAY_API_TOKEN='...' \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Sau khi đổi Secret phải restart deployment để pod nhận giá trị mới:
+
+```bash
+kubectl -n qlnt-stage rollout restart deployment/core
+```
+
+## 2. ConfigMap / Helm values (không bí mật)
+
+Chart `core` đặt các biến này trong `env:` của `values.yaml`. Có thể chuyển
+sang ConfigMap nếu muốn tách khỏi chart; tên biến giữ nguyên.
+
+| Key | Giá trị mặc định | Ghi chú |
+|---|---|---|
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<host>:5432/bluemoon_db?sslmode=require` | PostgreSQL nằm ngoài cluster; `<host>` là DNS/IP reachable từ pod. |
+| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Danh sách origin, cách nhau dấu phẩy. Set domain thật khi deploy. |
 | `SPRING_MAIL_HOST` | `smtp.gmail.com` | |
 | `SPRING_MAIL_PORT` | `587` | |
-| `APP_CORS_ALLOWED_ORIGINS` | `https://app.example.com` | |
-| `APP_JWT_EXPIRATION` | `36000000` | milliseconds |
-| `REACT_APP_API_BASE_URL` | `https://app.example.com` | Public build-time config của frontend |
+| `APP_JWT_EXPIRATION` | `36000000` | Milliseconds (10 giờ). |
+| `SERVER_PORT` | `9090` | Chỉ override nếu đổi `containerPort`/Service. |
 
-`REACT_APP_*` là public, không phải secret.
+Các biến đã có default trong `application.properties` nên không bắt buộc khai
+báo; chỉ khai báo khi muốn đổi giá trị. Riêng `SPRING_DATASOURCE_URL` và
+`APP_CORS_ALLOWED_ORIGINS` nên set rõ theo từng môi trường.
 
-## Tạo Secret trong Rancher
+### Tạo database PostgreSQL
 
-Trong Rancher:
+`bluemoon_db` trong JDBC URL là tên **database**, không phải schema. Tạo một lần
+bằng user admin:
 
-```text
-Cluster → Namespace qlnt-stage → Storage → Secrets → Create → Opaque
+```sql
+CREATE ROLE qlnt LOGIN PASSWORD '<password>';
+CREATE DATABASE bluemoon_db OWNER qlnt ENCODING 'UTF8' TEMPLATE template0;
 ```
 
-Tên Secret:
+Schema mặc định là `public`, không cần tạo. Hibernate `ddl-auto=update` tạo bảng
+khi core start; `ApartmentConfig` và `AdminUserInitializer` seed dữ liệu mẫu khi
+bảng rỗng. App không tự tạo database, nên bước `CREATE DATABASE` là bắt buộc.
 
-```text
-qlnt-runtime-secrets
-```
+## 3. Frontend (web)
 
-Thêm các key ở bảng trên. Hoặc dùng `kubectl`:
+Web là file tĩnh do nginx phục vụ. Container **không đọc** biến runtime, nên
+chart `web` để `env: {}` và **không cần Secret**.
 
-```bash
-kubectl -n qlnt-stage create secret generic qlnt-runtime-secrets \
-  --from-literal=SPRING_DATASOURCE_USERNAME='root' \
-  --from-literal=SPRING_DATASOURCE_PASSWORD='change-me' \
-  --from-literal=SPRING_MAIL_USERNAME='your-email@gmail.com' \
-  --from-literal=SPRING_MAIL_PASSWORD='your-app-password' \
-  --from-literal=APP_JWT_SECRET="$(openssl rand -base64 48)" \
-  --from-literal=APP_ADMIN_PASSWORD='change-me'
-```
+| Biến | Giá trị | Ghi chú |
+|---|---|---|
+| `REACT_APP_API_BASE_URL` | rỗng | CRA nhúng lúc build. Rỗng = gọi `/api` cùng origin, một image dùng được cho mọi domain. |
 
-Các key optional có thể thêm sau:
+Nếu API nằm ở origin khác, set URL tuyệt đối lúc build. Đây là public config:
+ai mở web cũng đọc được trong bundle, nên tuyệt đối không đặt secret ở đây.
 
-```bash
-kubectl -n qlnt-stage create secret generic qlnt-runtime-secrets \
-  --from-literal=SPRING_DATA_REDIS_PASSWORD='redis-password' \
-  --from-literal=SEPAY_WEBHOOK_SECRET="$(openssl rand -hex 32)" \
-  --from-literal=SEPAY_API_TOKEN='sepay-token'
-```
+## 4. Checklist trước khi `helm install`
 
-Nếu Secret đã tồn tại, dùng `kubectl edit secret` hoặc xóa rồi tạo lại.
+- [ ] Namespace tồn tại (`qlnt-stage` / `qlnt-prod`).
+- [ ] Secret `qlnt-runtime-secrets` có đủ 4 key bắt buộc (+ mail nếu dùng OTP).
+- [ ] `SPRING_DATASOURCE_URL` trỏ đúng host PostgreSQL bên ngoài cluster.
+- [ ] `APP_CORS_ALLOWED_ORIGINS` là domain thật của web.
+- [ ] Ingress bật và trỏ đúng host; `/` → web, `/api` → core.
+- [ ] Image GHCR pull được (public, hoặc có `imagePullSecrets`).
+- [ ] `image.tag` là tag môi trường (`staging-...` / `production-...`), không dùng `latest`.
 
-## Production
+## 5. Production
 
 Không giữ credential dài hạn trong Secret tạo tay. Dùng một trong các cách:
 
@@ -89,12 +143,12 @@ Không giữ credential dài hạn trong Secret tạo tay. Dùng một trong cá
 Chart vẫn đọc Secret tên `qlnt-runtime-secrets`, nên không cần sửa chart khi
 đổi backend quản lý secret.
 
-## Rotate secret
+## 6. Rotate secret
 
-- `APP_JWT_SECRET`: đổi trong Rancher, rolling restart `core`/`identity`.
-  Toàn bộ token cũ sẽ invalid.
-- `SPRING_DATASOURCE_PASSWORD`: đổi password MySQL, cập nhật Secret, restart
-  `core`/`billing`.
-- `SPRING_MAIL_PASSWORD`: tạo app password mới, cập nhật Secret, restart service.
+- `APP_JWT_SECRET`: đổi trong Rancher, rolling restart `core`. Toàn bộ token cũ
+  sẽ invalid.
+- `SPRING_DATASOURCE_PASSWORD`: đổi password PostgreSQL, cập nhật Secret, restart
+  `core`.
+- `SPRING_MAIL_PASSWORD`: tạo app password mới, cập nhật Secret, restart `core`.
 - `APP_ADMIN_PASSWORD`: chỉ dùng lần tạo admin đầu tiên. Nếu user admin đã tồn
   tại, đổi trong Secret không tự đổi password cũ.
