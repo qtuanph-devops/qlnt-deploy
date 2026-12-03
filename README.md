@@ -20,6 +20,12 @@ Không có ArgoCD, không có manifest hạ tầng, không có secret thật.
 - Đã tạo namespace, ví dụ `qlnt-stage`.
 - Đã tạo Secret `qlnt-runtime-secrets` trong namespace đó.
 
+## Cấu hình
+
+Xem [secrets/README.md](secrets/README.md) để biết biến nào đưa vào Secret, biến
+nào để ConfigMap/values, cách tạo database PostgreSQL, và checklist trước khi
+cài chart.
+
 ## Cài chart
 
 ```bash
@@ -72,7 +78,7 @@ Sau đó sửa `values.yaml`:
 
 ## Hạ tầng
 
-MySQL, Redis, ingress controller, monitoring không nằm trong repo này.
+PostgreSQL, Redis, ingress controller, monitoring không nằm trong repo này.
 Chúng được quản lý trực tiếp trong Rancher hoặc một repo platform/infra riêng
 khi cần mở rộng.
 
