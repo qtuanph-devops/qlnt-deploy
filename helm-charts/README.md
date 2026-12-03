@@ -4,7 +4,6 @@
 |---|---|---|
 | `core` | Spring Boot API hiện tại | 9090 |
 | `web` | React + nginx | 80 → 8080 |
-| `sample-service` | Chart mẫu do `helm create` sinh ra | 80 |
 
 ## Quy ước
 
