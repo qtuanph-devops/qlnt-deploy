@@ -3,7 +3,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/qtuanph-devops/qlnt-web
   pullPolicy: IfNotPresent
-  tag: "production-751d7e8b1433"
+  tag: "production-3e2176a01759"
 
 imagePullSecrets: []
 nameOverride: ""
