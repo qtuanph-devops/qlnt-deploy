@@ -6,8 +6,7 @@ Repo deploy chỉ chứa:
 qlnt-deploy/
 ├── helm-charts/
 │   ├── core/             # Spring Boot API
-│   ├── web/              # React + nginx
-│   └── sample-service/   # chart mẫu để tạo service mới
+│   └── web/              # React + nginx
 └── secrets/
     └── README.md         # danh sách biến cần khai báo trong Rancher
 ```
