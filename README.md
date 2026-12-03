@@ -81,12 +81,11 @@ khi cần mở rộng.
 
 - Branch `deploy/development` nhận tag image từ branch `staging` của
   `qlnt-platform`.
-- Branch `deploy/production` nhận image đã promote từ branch `staging` sang
-  `main` của `qlnt-platform`.
+- Branch `deploy/production` nhận tag image được build riêng từ branch `main`
+  của `qlnt-platform`.
 - CI cập nhật `image.tag` cho service thay đổi qua PR tự động.
-- Staging publish tag bất biến `staging-<12-char-sha>`. Production dùng tag
-  `production-<12-char-sha>` trên đúng digest đã kiểm thử ở staging, không build
-  lại image.
+- Staging và production build/push image riêng, lần lượt dùng tag
+  `staging-<12-char-sha>` và `production-<12-char-sha>`.
 - Không dùng `latest` để deploy. Các tag `sha-<12-char-sha>` chỉ dành cho build
   CI-local của pull request và `dev`.
 - Workflow dùng GitHub App cài trên `qlnt-deploy`, có quyền repository
