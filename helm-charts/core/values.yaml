@@ -3,7 +3,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/qtuanph-devops/qlnt-core
   pullPolicy: IfNotPresent
-  tag: "staging-2965039844ee"
+  tag: "staging-89889ca9ebd7"
 
 imagePullSecrets: []
 nameOverride: ""
