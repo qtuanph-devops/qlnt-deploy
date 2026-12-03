@@ -80,12 +80,13 @@ kubectl -n qlnt-stage rollout restart deployment/core
 
 ## 2. ConfigMap / Helm values (không bí mật)
 
-Chart `core` đặt các biến này trong `env:` của `values.yaml`. Có thể chuyển
-sang ConfigMap nếu muốn tách khỏi chart; tên biến giữ nguyên.
+Chart `core` hỗ trợ cấu hình không bí mật qua `env:` hoặc `envFromConfigMap`.
+Khi đặt `envFromConfigMap`, chart nạp ConfigMap đó và bỏ qua `env:` để các giá
+trị ví dụ trong Helm không ghi đè cấu hình của cluster.
 
 | Key | Giá trị mặc định | Ghi chú |
 |---|---|---|
-| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://<host>:5432/bluemoon_db?sslmode=require` | PostgreSQL nằm ngoài cluster; `<host>` là DNS/IP reachable từ pod. |
+| `SPRING_DATASOURCE_URL` | Tùy hạ tầng | Dùng Service DNS nếu PostgreSQL ở trong cluster; với DB bên ngoài, dùng host truy cập được từ Pod và bật SSL theo cấu hình DB. |
 | `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Danh sách origin, cách nhau dấu phẩy. Set domain thật khi deploy. |
 | `SPRING_MAIL_HOST` | `smtp.gmail.com` | |
 | `SPRING_MAIL_PORT` | `587` | |
@@ -95,6 +96,14 @@ sang ConfigMap nếu muốn tách khỏi chart; tên biến giữ nguyên.
 Các biến đã có default trong `application.properties` nên không bắt buộc khai
 báo; chỉ khai báo khi muốn đổi giá trị. Riêng `SPRING_DATASOURCE_URL` và
 `APP_CORS_ALLOWED_ORIGINS` nên set rõ theo từng môi trường.
+
+Với ConfigMap `qlnt-core-config`, đặt `envFromConfigMap: qlnt-core-config` trong
+Helm values. ConfigMap cần chứa URL JDBC và CORS origin của domain web.
+
+Core công khai riêng các endpoint Actuator `/actuator/health/liveness` và
+`/actuator/health/readiness` (chỉ trả trạng thái, không trả chi tiết). Chart
+dùng chúng cho Kubernetes probes; ALB health check cũng cần trỏ tới endpoint
+readiness.
 
 ### Tạo database PostgreSQL
 
@@ -124,9 +133,9 @@ ai mở web cũng đọc được trong bundle, nên tuyệt đối không đặ
 
 ## 4. Checklist trước khi `helm install`
 
-- [ ] Namespace tồn tại (`qlnt-stage` / `qlnt-prod`).
+- [ ] Namespace tồn tại và đã chọn đúng trong Argo CD Application.
 - [ ] Secret `qlnt-runtime-secrets` có đủ 4 key bắt buộc (+ mail nếu dùng OTP).
-- [ ] `SPRING_DATASOURCE_URL` trỏ đúng host PostgreSQL bên ngoài cluster.
+- [ ] ConfigMap/Helm values đặt đúng `SPRING_DATASOURCE_URL` theo vị trí DB.
 - [ ] `APP_CORS_ALLOWED_ORIGINS` là domain thật của web.
 - [ ] Ingress bật và trỏ đúng host; `/` → web, `/api` → core.
 - [ ] Image GHCR pull được (public, hoặc có `imagePullSecrets`).

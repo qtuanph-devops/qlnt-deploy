@@ -40,17 +40,25 @@ spec:
           {{- end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- with .Values.envFromSecret }}
+          {{- if or .Values.envFromSecret .Values.envFromConfigMap }}
           envFrom:
+            {{- with .Values.envFromSecret }}
             - secretRef:
                 name: {{ . }}
+            {{- end }}
+            {{- with .Values.envFromConfigMap }}
+            - configMapRef:
+                name: {{ . }}
+            {{- end }}
           {{- end }}
+          {{- if not .Values.envFromConfigMap }}
           {{- with .Values.env }}
           env:
             {{- range $name, $value := . }}
             - name: {{ $name }}
               value: {{ $value | quote }}
             {{- end }}
+          {{- end }}
           {{- end }}
           ports:
             - name: http

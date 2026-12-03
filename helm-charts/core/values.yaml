@@ -31,10 +31,13 @@ containerPort: 9090
 # See qlnt-deploy/secrets/README.md.
 envFromSecret: qlnt-runtime-secrets
 
-# Non-secret configuration.
+# Optional ConfigMap containing all non-secret runtime environment variables.
+# When set, it replaces the env map below.
+envFromConfigMap: ""
+
+# Non-secret configuration used when envFromConfigMap is empty.
 env:
-  # PostgreSQL runs outside the cluster. Override with the real host per
-  # environment; credentials stay in qlnt-runtime-secrets.
+  # Override these examples per environment; credentials stay in the Secret.
   SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres.example.internal:5432/bluemoon_db?sslmode=require"
   APP_CORS_ALLOWED_ORIGINS: "https://app.example.com"
 
@@ -62,14 +65,14 @@ resources:
 
 livenessProbe:
   httpGet:
-    path: /
+    path: /actuator/health/liveness
     port: http
   initialDelaySeconds: 30
   periodSeconds: 20
 
 readinessProbe:
   httpGet:
-    path: /
+    path: /actuator/health/readiness
     port: http
   initialDelaySeconds: 20
   periodSeconds: 10
