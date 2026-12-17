@@ -1,163 +1,34 @@
 # Cấu hình runtime trên Kubernetes
 
-Tài liệu này liệt kê mọi biến môi trường cần khai báo khi deploy
-QuanLyPhongTro lên Kubernetes/Rancher, và khai báo chúng ở đâu.
+Tài liệu này liệt kê toàn bộ biến cần tạo trong Kubernetes **Secret** và **ConfigMap / Helm values** khi triển khai 7 Go microservices + `web` lên Kubernetes/Rancher.
 
-Ba nhóm, không trộn lẫn:
+## 1. Secrets cần tạo trong namespace (ví dụ `qlnt-stage`)
 
-| Nhóm | Nơi khai báo | Commit vào repo? |
+### 1.1. `qlnt-shared-secrets` (dùng chung giữa các microservice)
+
+| Key | Service sử dụng | Mô tả |
 |---|---|---|
-| Bí mật (password, token, signing key) | Kubernetes Secret `qlnt-runtime-secrets` | Không |
-| Cấu hình không bí mật | Helm `values.yaml` (`env:`) hoặc ConfigMap | Có |
-| Build-time public của frontend | Biến build CI (`REACT_APP_*`) | Không cần, mặc định rỗng |
+| `APP_JWT_SECRET` | `identity`, `property`, `billing`, `notification`, `bff`, `reporting` | Base64 key >= 32 bytes (giống nhau ở cả 6 service). |
+| `APP_ADMIN_PASSWORD` | `identity` | Mật khẩu khởi tạo user `admin` lần đầu. |
+| `REDIS_URL` | `identity` | `redis://:<password>@<redis-host>:6379/0` |
+| `IDENTITY_INTERNAL_TOKEN` | `identity`, `bff`, `notification`, `reporting` | Token nội bộ `X-Internal-Token` gọi `identity`. |
+| `PROPERTY_INTERNAL_TOKEN` | `property`, `bff`, `billing`, `notification`, `reporting` | Token nội bộ gọi `property`. |
+| `BILLING_INTERNAL_TOKEN` | `billing`, `bff`, `notification`, `reporting` | Token nội bộ gọi `billing`. |
+| `NOTIFICATION_INTERNAL_TOKEN` | `notification` | Token nội bộ bảo vệ `/internal/v1/notifications`. |
+| `SMTP_USERNAME` *(tùy chọn)* | `identity` | Tài khoản SMTP gửi OTP email. |
+| `SMTP_PASSWORD` *(tùy chọn)* | `identity` | App password SMTP. |
 
-Nguyên tắc: biến nào lộ ra cũng không sao thì để ConfigMap/values; biến nào lộ
-là mất an toàn thì để Secret. `REACT_APP_*` **không bao giờ** là secret vì CRA
-nhúng thẳng giá trị vào file JS mà trình duyệt tải về.
+### 1.2. 4 Database Secrets riêng (mỗi DB service 1 Secret)
 
-## 1. Secret `qlnt-runtime-secrets`
-
-Chart `core` nạp toàn bộ key của Secret này vào container qua
-`envFrom.secretRef`. Tạo một Secret cho mỗi namespace (`qlnt-stage`,
-`qlnt-prod`). Không commit giá trị thật.
-
-### Bắt buộc
-
-| Key | Dùng bởi | Mô tả |
+| Secret | Service | Key & giá trị mẫu |
 |---|---|---|
-| `APP_JWT_SECRET` | core | Khóa ký JWT, Base64; sau decode tối thiểu 32 bytes (HS256). Không có fallback: thiếu là pod không start. |
-| `APP_ADMIN_PASSWORD` | core | Mật khẩu admin tạo lần đầu. Không có fallback: thiếu là pod không start. Đổi sau đó không đổi password đã tạo. |
-| `SPRING_DATASOURCE_USERNAME` | core | User PostgreSQL (role riêng, không dùng `postgres`). |
-| `SPRING_DATASOURCE_PASSWORD` | core | Password của role đó. |
+| `qlnt-identity-db-secret` | `identity` | `DATABASE_URL=postgres://qlnt_identity:<PASS>@<PG_HOST>:5432/qlnt_identity?sslmode=require` |
+| `qlnt-property-db-secret` | `property` | `DATABASE_URL=postgres://qlnt_property:<PASS>@<PG_HOST>:5432/qlnt_property?sslmode=require` |
+| `qlnt-billing-db-secret` | `billing` | `DATABASE_URL=postgres://qlnt_billing:<PASS>@<PG_HOST>:5432/qlnt_billing?sslmode=require` |
+| `qlnt-notification-db-secret` | `notification` | `DATABASE_URL=postgres://qlnt_notification:<PASS>@<PG_HOST>:5432/qlnt_notification?sslmode=require` |
 
-### Cần khi dùng email OTP
+> `gateway`, `bff`, `reporting`, `web` **không dùng database**. Nhớ chạy thủ công SQL tạo bảng trong `qlnt-docs/database/` trước khi cài chart.
 
-| Key | Dùng bởi | Mô tả |
-|---|---|---|
-| `SPRING_MAIL_USERNAME` | core | Tài khoản SMTP. |
-| `SPRING_MAIL_PASSWORD` | core | App password / SMTP password. |
+## 2. ConfigMap / Helm `values.yaml` (`env:`)
 
-Thiếu hai key này app vẫn start nhưng gửi OTP/thông báo sẽ lỗi.
-
-### Chưa dùng — chỉ thêm khi bật tính năng
-
-| Key | Trạng thái |
-|---|---|
-| `SPRING_DATA_REDIS_PASSWORD` | Cấu hình Redis trong `application.properties` đang comment; dependency có nhưng chưa bật. |
-| `SEPAY_WEBHOOK_SECRET` | Code SePay đang comment; chưa có config class. |
-| `SEPAY_API_TOKEN` | Như trên. |
-
-Đừng thêm các key này "cho đủ": hiện chưa có code đọc chúng, thêm vào chỉ tăng
-bề mặt rò rỉ.
-
-### Tạo Secret
-
-Tạo một lần với đủ key bắt buộc:
-
-```bash
-kubectl -n qlnt-stage create secret generic qlnt-runtime-secrets \
-  --from-literal=APP_JWT_SECRET="$(openssl rand -base64 48)" \
-  --from-literal=APP_ADMIN_PASSWORD='<mat-khau-manh>' \
-  --from-literal=SPRING_DATASOURCE_USERNAME='<postgres-user>' \
-  --from-literal=SPRING_DATASOURCE_PASSWORD='<postgres-password>' \
-  --from-literal=SPRING_MAIL_USERNAME='<email>' \
-  --from-literal=SPRING_MAIL_PASSWORD='<app-password>'
-```
-
-Thêm/sửa một key mà không tạo lại toàn bộ Secret:
-
-```bash
-kubectl -n qlnt-stage create secret generic qlnt-runtime-secrets \
-  --from-literal=SEPAY_API_TOKEN='...' \
-  --dry-run=client -o yaml | kubectl apply -f -
-```
-
-Sau khi đổi Secret phải restart deployment để pod nhận giá trị mới:
-
-```bash
-kubectl -n qlnt-stage rollout restart deployment/core
-```
-
-## 2. ConfigMap / Helm values (không bí mật)
-
-Chart `core` hỗ trợ cấu hình không bí mật qua `env:` hoặc `envFromConfigMap`.
-Khi đặt `envFromConfigMap`, chart nạp ConfigMap đó và bỏ qua `env:` để các giá
-trị ví dụ trong Helm không ghi đè cấu hình của cluster.
-
-| Key | Giá trị mặc định | Ghi chú |
-|---|---|---|
-| `SPRING_DATASOURCE_URL` | Tùy hạ tầng | Dùng Service DNS nếu PostgreSQL ở trong cluster; với DB bên ngoài, dùng host truy cập được từ Pod và bật SSL theo cấu hình DB. |
-| `APP_CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Danh sách origin, cách nhau dấu phẩy. Set domain thật khi deploy. |
-| `SPRING_MAIL_HOST` | `smtp.gmail.com` | |
-| `SPRING_MAIL_PORT` | `587` | |
-| `APP_JWT_EXPIRATION` | `36000000` | Milliseconds (10 giờ). |
-| `SERVER_PORT` | `9090` | Chỉ override nếu đổi `containerPort`/Service. |
-
-Các biến đã có default trong `application.properties` nên không bắt buộc khai
-báo; chỉ khai báo khi muốn đổi giá trị. Riêng `SPRING_DATASOURCE_URL` và
-`APP_CORS_ALLOWED_ORIGINS` nên set rõ theo từng môi trường.
-
-Với ConfigMap `qlnt-core-config`, đặt `envFromConfigMap: qlnt-core-config` trong
-Helm values. ConfigMap cần chứa URL JDBC và CORS origin của domain web.
-
-Core công khai riêng các endpoint Actuator `/actuator/health/liveness` và
-`/actuator/health/readiness` (chỉ trả trạng thái, không trả chi tiết). Chart
-dùng chúng cho Kubernetes probes; ALB health check cũng cần trỏ tới endpoint
-readiness.
-
-### Tạo database PostgreSQL
-
-`bluemoon_db` trong JDBC URL là tên **database**, không phải schema. Tạo một lần
-bằng user admin:
-
-```sql
-CREATE ROLE qlnt LOGIN PASSWORD '<password>';
-CREATE DATABASE bluemoon_db OWNER qlnt ENCODING 'UTF8' TEMPLATE template0;
-```
-
-Schema mặc định là `public`, không cần tạo. Hibernate `ddl-auto=update` tạo bảng
-khi core start; `ApartmentConfig` và `AdminUserInitializer` seed dữ liệu mẫu khi
-bảng rỗng. App không tự tạo database, nên bước `CREATE DATABASE` là bắt buộc.
-
-## 3. Frontend (web)
-
-Web là file tĩnh do nginx phục vụ. Container **không đọc** biến runtime, nên
-chart `web` để `env: {}` và **không cần Secret**.
-
-| Biến | Giá trị | Ghi chú |
-|---|---|---|
-| `REACT_APP_API_BASE_URL` | rỗng | CRA nhúng lúc build. Rỗng = gọi `/api` cùng origin, một image dùng được cho mọi domain. |
-
-Nếu API nằm ở origin khác, set URL tuyệt đối lúc build. Đây là public config:
-ai mở web cũng đọc được trong bundle, nên tuyệt đối không đặt secret ở đây.
-
-## 4. Checklist trước khi `helm install`
-
-- [ ] Namespace tồn tại và đã chọn đúng trong Argo CD Application.
-- [ ] Secret `qlnt-runtime-secrets` có đủ 4 key bắt buộc (+ mail nếu dùng OTP).
-- [ ] ConfigMap/Helm values đặt đúng `SPRING_DATASOURCE_URL` theo vị trí DB.
-- [ ] `APP_CORS_ALLOWED_ORIGINS` là domain thật của web.
-- [ ] Ingress bật và trỏ đúng host; `/` → web, `/api` → core.
-- [ ] Image GHCR pull được (public, hoặc có `imagePullSecrets`).
-- [ ] `image.tag` là tag môi trường (`staging-...` / `production-...`), không dùng `latest`.
-
-## 5. Production
-
-Không giữ credential dài hạn trong Secret tạo tay. Dùng một trong các cách:
-
-1. **External Secrets Operator** — sync từ Vault/AWS Secrets Manager/GCP Secret Manager.
-2. **Sealed Secrets** — mã hóa Secret và commit bản sealed.
-3. **Vault Agent Injector** — inject secret vào file trong pod.
-
-Chart vẫn đọc Secret tên `qlnt-runtime-secrets`, nên không cần sửa chart khi
-đổi backend quản lý secret.
-
-## 6. Rotate secret
-
-- `APP_JWT_SECRET`: đổi trong Rancher, rolling restart `core`. Toàn bộ token cũ
-  sẽ invalid.
-- `SPRING_DATASOURCE_PASSWORD`: đổi password PostgreSQL, cập nhật Secret, restart
-  `core`.
-- `SPRING_MAIL_PASSWORD`: tạo app password mới, cập nhật Secret, restart `core`.
-- `APP_ADMIN_PASSWORD`: chỉ dùng lần tạo admin đầu tiên. Nếu user admin đã tồn
-  tại, đổi trong Secret không tự đổi password cũ.
+Mỗi chart đã khai báo sẵn `env:` mặc định trỏ DNS K8s nội bộ (`http://identity:8082`, `http://property:8080`, `http://billing:8081`, `http://notification:8084`, `http://bff:8085`, `http://reporting:8083`). Nếu muốn quản lý tập trung qua 1 ConfigMap `qlnt-shared-config`, đặt `envFromConfigMap: qlnt-shared-config` trong `values.yaml`. Chi tiết toàn bộ biến xem thêm tại `qlnt-docs/configuration-security.md`.

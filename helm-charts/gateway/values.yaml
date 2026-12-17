@@ -1,0 +1,93 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/qtuanph-devops/qlnt-gateway
+  pullPolicy: IfNotPresent
+  tag: "staging-initial"
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+podSecurityContext: {}
+securityContext: {}
+
+service:
+  type: ClusterIP
+  port: 9090
+
+containerPort: 9090
+
+envFromSecret: ""
+envFromSecrets: []
+envFromConfigMap: ""
+
+env:
+  GIN_MODE: "release"
+  LOG_LEVEL: "info"
+  GATEWAY_TIMEOUT: "30s"
+  APP_CORS_ALLOWED_ORIGINS: "https://app.example.com"
+  IDENTITY_URL: "http://identity:8082"
+  PROPERTY_URL: "http://property:8080"
+  BILLING_URL: "http://billing:8081"
+  NOTIFICATION_URL: "http://notification:8084"
+  BFF_URL: "http://bff:8085"
+  REPORTING_URL: "http://reporting:8083"
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: app.example.com
+      paths:
+        - path: /api
+          pathType: Prefix
+        - path: /admin
+          pathType: Prefix
+  tls: []
+
+httpRoute:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  initialDelaySeconds: 10
+  periodSeconds: 20
+
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+
+volumes: []
+volumeMounts: []
+nodeSelector: {}
+tolerations: []
+affinity: {}
