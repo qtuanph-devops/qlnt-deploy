@@ -1,0 +1,6 @@
+apiVersion: v2
+name: bff
+description: QuanLyPhongTro Go/Gin BFF aggregation service
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

@@ -5,10 +5,16 @@ Repo deploy chỉ chứa:
 ```text
 qlnt-deploy/
 ├── helm-charts/
-│   ├── core/             # Spring Boot API
-│   └── web/              # React + nginx
+│   ├── gateway/          # Go API gateway (9090)
+│   ├── bff/              # Go BFF aggregation (8085)
+│   ├── identity/         # Go auth & identity (8082)
+│   ├── property/         # Go property & occupancy (8080)
+│   ├── billing/          # Go billing & payments (8081)
+│   ├── notification/     # Go notification & outbox consumer (8084)
+│   ├── reporting/        # Go reporting & XLSX export (8083)
+│   └── web/              # React + nginx (80 -> 8080)
 └── secrets/
-    └── README.md         # danh sách biến cần khai báo trong Rancher
+    └── README.md         # danh sách Secret và ConfigMap cần khai báo trong Rancher
 ```
 
 Không có ArgoCD, không có manifest hạ tầng, không có secret thật.
@@ -18,83 +24,30 @@ Không có ArgoCD, không có manifest hạ tầng, không có secret thật.
 - Cluster Kubernetes quản lý bằng Rancher.
 - Đã cài ingress-nginx hoặc ingress controller tương đương.
 - Đã tạo namespace, ví dụ `qlnt-stage`.
-- Đã tạo Secret `qlnt-runtime-secrets` trong namespace đó.
+- Đã tạo PostgreSQL 17 (4 DB riêng + chạy SQL thủ công từ `qlnt-docs/database/`) và Redis 7 cho `identity`.
+- Đã tạo các Secret (`qlnt-shared-secrets` + 4 DB secrets) theo [secrets/README.md](secrets/README.md).
 
-## Cấu hình
+## Cài đặt chart
 
-Xem [secrets/README.md](secrets/README.md) để biết biến nào đưa vào Secret, biến
-nào để ConfigMap/values, cách tạo database PostgreSQL, và checklist trước khi
-cài chart.
-
-## Cài chart
+Dùng tên release trùng tên chart để DNS nội bộ khớp mặc định (`http://identity:8082`, `http://property:8080`, `http://billing:8081`, ...):
 
 ```bash
-helm upgrade --install core ./helm-charts/core \
-  -n qlnt-stage \
-  --set image.tag=<environment-tag>
-```
-
-Use `staging-<12-char-sha>` for development or
-`production-<12-char-sha>` for production.
-
-Image mặc định:
-
-```text
-ghcr.io/qtuanph-devops/qlnt-core
-ghcr.io/qtuanph-devops/qlnt-web
-```
-
-Nếu package GHCR để private, tạo image pull secret và khai báo:
-
-```yaml
-imagePullSecrets:
-  - name: ghcr-pull-secret
+for svc in identity property billing notification bff reporting gateway web; do
+  helm upgrade --install "$svc" "./helm-charts/$svc" -n qlnt-stage
+done
 ```
 
 ## Kiểm tra chart
 
 ```bash
-helm lint ./helm-charts/core
-helm lint ./helm-charts/web
-helm template core ./helm-charts/core -n qlnt-stage
-helm template web ./helm-charts/web -n qlnt-stage
+for svc in gateway bff identity property billing notification reporting web; do
+  helm lint "./helm-charts/$svc"
+  helm template "$svc" "./helm-charts/$svc" -n qlnt-stage > /dev/null
+done
 ```
 
-## Thêm service mới
+## Liên hệ với `qlnt-platform`
 
-```bash
-cd helm-charts
-helm create identity
-```
-
-Sau đó sửa `values.yaml`:
-
-- `image.repository`
-- `service.port`
-- `containerPort`
-- `envFromSecret` nếu service cần secret
-- `env` cho cấu hình không phải secret
-- `ingress` nếu service cần public
-
-## Hạ tầng
-
-PostgreSQL, Redis, ingress controller, monitoring không nằm trong repo này.
-Chúng được quản lý trực tiếp trong Rancher hoặc một repo platform/infra riêng
-khi cần mở rộng.
-
-## Liên hệ với platform repo
-
-- Branch `deploy/development` nhận tag image từ branch `staging` của
-  `qlnt-platform`.
-- Branch `deploy/production` nhận tag image được build riêng từ branch `main`
-  của `qlnt-platform`.
-- CI cập nhật `image.tag` cho service thay đổi qua PR tự động.
-- Staging và production build/push image riêng, lần lượt dùng tag
-  `staging-<12-char-sha>` và `production-<12-char-sha>`.
-- Không dùng `latest` để deploy. Các tag `sha-<12-char-sha>` chỉ dành cho build
-  CI-local của pull request và `dev`.
-- Workflow dùng GitHub App cài trên `qlnt-deploy`, có quyền repository
-  `Contents` và `Pull requests` read/write. Trong `qlnt-platform`, cấu hình
-  `DEPLOY_APP_CLIENT_ID` dưới dạng repository variable và
-  `DEPLOY_APP_PRIVATE_KEY` dưới dạng repository secret.
-- Không commit credential vào `values.yaml`.
+- Branch `deploy/development` nhận tag image `staging-<12-char-sha>` từ branch `staging` của `qlnt-platform`.
+- Branch `deploy/production` nhận tag image `production-<12-char-sha>` từ branch `main` của `qlnt-platform`.
+- CI tự động cập nhật `image.tag` cho từng chart bị thay đổi trong `helm-charts/<service>/values.yaml` qua PR tự động.
