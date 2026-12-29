@@ -4,6 +4,9 @@ Repo deploy chỉ chứa:
 
 ```text
 qlnt-deploy/
+├── argocd/
+│   ├── applicationset.yaml # ApplicationSet quét helm-charts/* cho Argo CD
+│   └── README.md           # hướng dẫn chuyển đổi zero-downtime
 ├── helm-charts/
 │   ├── gateway/          # Go API gateway (9090)
 │   ├── bff/              # Go BFF aggregation (8085)
@@ -17,15 +20,16 @@ qlnt-deploy/
     └── README.md         # danh sách Secret và ConfigMap cần khai báo trong Rancher
 ```
 
-Không có ArgoCD, không có manifest hạ tầng, không có secret thật.
+Không có manifest hạ tầng, không có secret thật.
 
 ## Yêu cầu
 
 - Cluster Kubernetes quản lý bằng Rancher.
 - Đã cài ingress-nginx hoặc ingress controller tương đương.
 - Đã tạo namespace, ví dụ `qlnt-stage`.
-- Đã tạo PostgreSQL 17 (4 DB riêng + chạy SQL thủ công từ `qlnt-docs/database/`) và Redis 7 cho `identity`.
+- Đã tạo PostgreSQL 17 (4 DB riêng + chạy SQL thủ công từ `qlnt-docs/database/`) và Redis 7 (dùng cho cả 7 Go service: bắt buộc ở `identity`, fail-open ở 6 service còn lại).
 - Đã tạo các Secret (`qlnt-shared-secrets` + 4 DB secrets) theo [secrets/README.md](secrets/README.md).
+- Nếu triển khai qua Argo CD, xem [argocd/README.md](argocd/README.md) để áp dụng `ApplicationSet` (chỉ cần chạy `kubectl apply` 1 lần duy nhất).
 
 ## Cài đặt chart
 
