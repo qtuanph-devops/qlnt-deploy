@@ -3,7 +3,7 @@ replicaCount: 1
 image:
   repository: ghcr.io/qtuanph-devops/qlnt-billing
   pullPolicy: IfNotPresent
-  tag: "staging-1e3aa76d2efa"
+  tag: "production-1dff66669a22"
 
 imagePullSecrets: []
 nameOverride: ""
