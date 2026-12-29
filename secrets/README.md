@@ -9,7 +9,7 @@ Tài liệu này liệt kê toàn bộ biến cần tạo trong Kubernetes **Sec
 | Key | Service sử dụng | Mô tả |
 |---|---|---|
 | `APP_JWT_SECRET` | `identity`, `property`, `billing`, `notification`, `bff`, `reporting` | Base64 key >= 32 bytes (giống nhau ở cả 6 service). |
-| `APP_ADMIN_PASSWORD` | `identity` | Mật khẩu khởi tạo user `admin` lần đầu. |
+| `APP_ADMIN_PASSWORD` | *(không còn bắt buộc)* | `identity` không còn tự tạo user `admin` lúc khởi động; tài khoản admin được tạo thủ công qua SQL (`qlnt-docs/database/05-seed-sample-data.sql`). |
 | `REDIS_URL` | `identity` | `redis://:<password>@<redis-host>:6379/0` |
 | `IDENTITY_INTERNAL_TOKEN` | `identity`, `bff`, `notification`, `reporting` | Token nội bộ `X-Internal-Token` gọi `identity`. |
 | `PROPERTY_INTERNAL_TOKEN` | `property`, `bff`, `billing`, `notification`, `reporting` | Token nội bộ gọi `property`. |
