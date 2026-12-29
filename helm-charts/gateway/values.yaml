@@ -27,7 +27,8 @@ service:
 containerPort: 9090
 
 envFromSecret: ""
-envFromSecrets: []
+envFromSecrets:
+  - qlnt-shared-secrets
 envFromConfigMap: ""
 
 env:
