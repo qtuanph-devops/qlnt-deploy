@@ -1,0 +1,6 @@
+apiVersion: v2
+name: billing
+description: QuanLyPhongTro Go/Gin billing, fee-units, and payments service
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

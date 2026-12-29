@@ -1,0 +1,45 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: qlnt-production
+  namespace: qtuanph-ns
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/qtuanph-devops/qlnt-deploy.git
+        revision: deploy/production
+        directories:
+          - path: helm-charts/*
+  syncPolicy:
+    preserveResourcesOnDeletion: true
+  template:
+    metadata:
+      name: "qlnt-{{.path.basename}}"
+      namespace: qtuanph-ns
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/qtuanph-devops/qlnt-deploy.git
+        targetRevision: deploy/production
+        path: "{{.path.path}}"
+        helm:
+          releaseName: "{{.path.basename}}"
+          valueFiles:
+            - values.yaml
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: qtuanph-ns
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=false
+        retry:
+          limit: 5
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m
